@@ -10,7 +10,7 @@ run.r.Rout
 # Test files
 test.R
 
-# Visit counter written by the app at runtime
+# Visit counter written by older versions of the app
 visit_stat.csv
 
 # shinyapps.io deployment records
