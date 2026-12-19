@@ -1,0 +1,47 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+type: software
+title: "Kinetic MUNANA App: Michaelis-Menten analysis of influenza neuraminidase inhibition by antibodies"
+abstract: >-
+  A Shiny app for the kinetic MUNANA assay. It converts plate-reader fluorescence into reaction velocities,
+  fits Michaelis-Menten models to estimate Km and Vmax of influenza A virus neuraminidase with 95 % confidence
+  intervals, compares them between samples to reveal how antibodies affect enzyme activity, and exports
+  Excel tables and a Word report. Companion software to Smirnov et al., npj Viruses 2025.
+authors:
+  - family-names: Smirnov
+    given-names: Ilya
+    orcid: https://orcid.org/0000-0002-1341-825X
+    affiliation: University of Gothenburg
+version: 1.0.0
+date-released: "2026-12-19"
+license: MIT
+repository-code: https://github.com/ilya-v-smirnov/Kinetic-MUNANA-App
+keywords:
+  - influenza
+  - neuraminidase
+  - MUNANA
+  - enzyme kinetics
+  - Michaelis-Menten
+  - monoclonal antibodies
+  - R
+  - Shiny
+preferred-citation:
+  type: article
+  title: "Kinetic MUNANA assay reveals functionally relevant antibody epitopes on Influenza A virus neuraminidase"
+  authors:
+    - family-names: Smirnov
+      given-names: Ilya V.
+      orcid: https://orcid.org/0000-0002-1341-825X
+    - family-names: Besavilla
+      given-names: Danica F.
+    - family-names: Schön
+      given-names: Karin
+    - family-names: Axelsson
+      given-names: Hannes
+    - family-names: Angeletti
+      given-names: Davide
+  journal: npj Viruses
+  volume: 3
+  start: 40
+  year: 2025
+  doi: 10.1038/s44298-025-00123-y

@@ -9,3 +9,12 @@ run.r.Rout
 
 # Test files
 test.R
+
+# Visit counter written by the app at runtime
+visit_stat.csv
+
+# shinyapps.io deployment records
+rsconnect/
+
+# OS junk
+desktop.ini
