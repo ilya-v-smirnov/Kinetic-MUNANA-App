@@ -715,6 +715,7 @@ server <- function(input, output, session) {
     
     assay_obj <- eventReactive(input$calculate, {
         result_table_df <<- data.frame()
+        nls_models_list <<- list()
         assay(standard_data = standard_data(),
               sample_data = sample_data(),
               RFU_data = RFU_data(),
@@ -1035,6 +1036,9 @@ server <- function(input, output, session) {
       ### MAIN PANEL ###
     
     mm_plots_layout <- reactive({
+        # wait until the sample check list matches the current data
+        sc <- input$samples_check
+        req(is.null(sc) || all(sc %in% velo_table()$name))
         show_mm_plots_layout(velo_table(), nls_models_list, input$samples_check)
     })
     
@@ -1080,6 +1084,8 @@ server <- function(input, output, session) {
     get_stat <- reactive({
         vd <- velo_table()
         rt <- result_table()
+        # wait until the reference sample list matches the current data
+        req(input$ref_sample %in% vd$name)
         if (dim(vd)[1] > 0 & dim(rt)[2] & !is.null(input$ref_sample)) {
             stat <- compare_vmax_km(velo_data = velo_table(),
                                     vmax_km_data = result_table(),
@@ -1189,7 +1195,7 @@ server <- function(input, output, session) {
             'spectrum_analysis.xlsx'
         },
         content = function(file) {
-            save_brightdiff_template(file)
+            save_spectrum_template(file)
         }
     )
     
