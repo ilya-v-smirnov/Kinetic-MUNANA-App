@@ -6,11 +6,11 @@ Companion software to: Smirnov IV, Besavilla DF, Schön K, Axelsson H, Angeletti
 
 Developed in 2021–2022 at the University of Gothenburg (Angeletti lab).
 
-![Loading example data](docs/screenshots/loading_files.png)
+![Loading example data](doc/screenshots/loading_files.png)
 
 | Michaelis–Menten fits | Km vs Vmax with 95% CI |
 |---|---|
-| ![Michaelis–Menten plots](docs/screenshots/mm_plots.png) | ![Km vs Vmax](docs/screenshots/km_vmax.png) |
+| ![Michaelis–Menten plots](doc/screenshots/mm_plots.png) | ![Km vs Vmax](doc/screenshots/km_vmax.png) |
 
 ## Features
 
