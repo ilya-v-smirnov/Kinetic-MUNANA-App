@@ -529,6 +529,11 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
                
                tabPanel('User Manual',
                         
+                        # Some viewers (e.g. the RStudio window) cannot show PDFs inline
+                        p(a('Open the manual in a new tab', href = 'User Manual.pdf', target = '_blank'),
+                          ' | ',
+                          a('Download PDF', href = 'User Manual.pdf', download = 'Kinetic MUNANA App - User Manual.pdf'),
+                          style = 'margin: 10px 0;'),
                         tags$iframe(style = "height:800px; width:100%;scrolling=yes", 
                                     src = 'User Manual.pdf?raw=1', type="application/pdf"),
                         
@@ -549,8 +554,6 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
                                       h4(a('davide.angeletti@gu.se', href='mailto:davide.angeletti@gu.se'),
                                          ' or ',
                                          a('smirnov.iv.mail@gmail.com', href = 'mailto:smirnov.iv.mail@gmail.com')),
-                                      br(), br(),
-                                      plotOutput('visits')
                                       )
                                       )
                         )
@@ -568,30 +571,6 @@ server <- function(input, output, session) {
     result_table_df <- NULL
     nls_models_list <- list()
     
-    
-    ###### VISIT STAT ######
-    
-    fname <- 'visit_stat.csv'
-    if (file.exists(fname)) {
-        visit_table <- read.csv(fname, sep = ';', dec = ',')
-    } else {
-        visit_table <- data.frame(
-            date = character(),
-            n = integer()
-        )
-    }
-    today <- as.character(Sys.Date())
-    n <- visit_table$n[visit_table$date == today]
-    if (length(n) == 0) {
-        visit_table <- rbind(
-            visit_table,
-            data.frame(date = today,
-                       n = 1)
-        )
-    } else {
-        visit_table$n[visit_table$date == today] <- n + 1
-    }
-    write.table(visit_table, fname, sep = ';', dec = ',', row.names = FALSE)
     
     ###### LOADING FILES TAB ######
     
@@ -1359,23 +1338,6 @@ server <- function(input, output, session) {
             save_table(data, file, open_file = FALSE)
         }
     )
-    
-    
-    ###### ABOUT TAB ######
-    
-    
-    output$visits <- {
-        renderPlot({
-            n_visits <- sum(visit_table$n)
-            plot <- ggplot(visit_table, aes(as.Date(date), n)) +
-                geom_line(color = 'darkblue') +
-                plot_theme +
-                theme(plot.title = element_text(size = 18)) +
-                labs(x = 'Date', y = 'Number of visits') +
-                ggtitle(paste('Total number of visits:', n_visits), )
-            plot
-        })
-    }
 
 }
 
