@@ -7,6 +7,33 @@ source('./report.R')
 source('./utilities.R')
 
 
+######## EXAMPLE DATA SETS ########
+
+# Example data shipped with the app (relative to the app folder).
+# 'files' maps a data slot to the file name shown on download.
+example_sets <- list(
+    '7_10_11' = list(label = 'PR8 + NPR-07/10/11', type = 'kinetic',
+                     dir = './Sample Data Sets/PR8 virus + MAbs NPR-07 -10 -11',
+                     files = c(std  = 'standard_table.xlsx',
+                               smpl = 'sample_table.xlsx',
+                               rfu  = 'RFU Data.xlsx')),
+    '5_7_11'  = list(label = 'PR8 + NPR-05/07/11', type = 'kinetic',
+                     dir = './Sample Data Sets/PR8 virus + MAbs NPR-05 -07 -11',
+                     files = c(std  = 'standard_table.xlsx',
+                               smpl = 'sample_table.xlsx',
+                               rfu  = 'RFU Data.xlsx')),
+    'br_diff' = list(label = 'Brightness Difference', type = 'br_diff',
+                     dir = './Sample Data Sets/4-MU vs MUNANA brightness difference',
+                     files = c(br = '4-MU vs MUNANA.xlsx')),
+    'spectra' = list(label = '4-MU & MUNANA spectra', type = 'spectra',
+                     dir = './Sample Data Sets/4-MU and MUNANA spectra',
+                     files = c(spectrum = '4-MU and MUNANA spectra.xlsx'))
+)
+
+kinetic_examples <- c('PR8 + NPR-07/10/11' = '7_10_11',
+                      'PR8 + NPR-05/07/11' = '5_7_11')
+
+
 ######## SUPPLEMENTARY FUNCTIONS ########
 
 init_result_table <- function(samples) {
@@ -58,6 +85,12 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
                         sidebarLayout(
                             sidebarPanel(
                                 
+                                h4('Example Data'),
+                                selectInput('example_kinetic', label = NULL, choices = kinetic_examples),
+                                actionButton('load_example_kinetic', 'Load example', icon = icon('upload')),
+                                helpText('Loads all three tables at once. Then go to the Standard tab and press Calculate.'),
+                                hr(),
+                                
                                 h4('Standard Table'),
                                 fluidRow(
                                     column(width = 5,
@@ -96,14 +129,17 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
                                     column(6,
                                            wellPanel(
                                                h3('Standard Table'),
+                                               textOutput('std_source'),
                                                tableOutput('standard_table'))),
                                     column(6,
                                            wellPanel(
                                                h3('Sample Table'),
+                                               textOutput('smpl_source'),
                                                tableOutput('sample_table')))
                                 ),
                                 wellPanel(
                                     h3('RFU Data'),
+                                    textOutput('rfu_source'),
                                     tableOutput('RFU_table')
                                 )
                             )
@@ -479,11 +515,11 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
                         sidebarLayout(
                             sidebarPanel(
                                 selectInput('dataset', label = 'Choose Data Set',
-                                            choices = c('PR8 + NPR-07/10/11' = '7_10_11',
-                                                        'PR8 + NPR-05/07/11' = '5_7_11',
-                                                        'Brightness Difference' = 'br_diff',
-                                                        '4-MU & MUNANA spectra' = 'spectra'),
+                                            choices = setNames(names(example_sets),
+                                                               sapply(example_sets, `[[`, 'label')),
                                             selected = '7_10_11'),
+                                actionButton('load_dataset', 'Load into the app', icon = icon('upload')),
+                                helpText('Or download the files below and upload them yourself.'),
                                 width = 2),
                             mainPanel(
                                 uiOutput('data_sets_ui')
@@ -512,7 +548,7 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
                                       h4('Please, report problems or suggestions for improvement by email:'),
                                       h4(a('davide.angeletti@gu.se', href='mailto:davide.angeletti@gu.se'),
                                          ' or ',
-                                         a('smirnov.iv.mail@gmail.com', href = 'mailto:smirnov.iv.mail@gmial.com')),
+                                         a('smirnov.iv.mail@gmail.com', href = 'mailto:smirnov.iv.mail@gmail.com')),
                                       br(), br(),
                                       plotOutput('visits')
                                       )
@@ -594,13 +630,50 @@ server <- function(input, output, session) {
     )
     
     
+      ### DATA SOURCES ###
+    
+    # Each slot holds list(path, name): either an uploaded file or an example file.
+    data_src <- reactiveValues(std = NULL, smpl = NULL, rfu = NULL,
+                               br = NULL, spectrum = NULL)
+    
+    set_upload <- function(slot, file) {
+        if (!is.null(file)) data_src[[slot]] <- list(path = file$datapath, name = file$name)
+    }
+    observeEvent(input$st_table_file,       set_upload('std', input$st_table_file))
+    observeEvent(input$sample_table_file,   set_upload('smpl', input$sample_table_file))
+    observeEvent(input$RFU_table_file,      set_upload('rfu', input$RFU_table_file))
+    observeEvent(input$br_table_file,       set_upload('br', input$br_table_file))
+    observeEvent(input$spectrum_table_file, set_upload('spectrum', input$spectrum_table_file))
+    
+    load_example <- function(id) {
+        ex <- example_sets[[id]]
+        for (slot in names(ex$files)) {
+            data_src[[slot]] <- list(path = file.path(ex$dir, ex$files[[slot]]),
+                                     name = paste0(ex$files[[slot]], ' (example: ', ex$label, ')'))
+        }
+        target <- switch(ex$type,
+                         'kinetic' = 'Loading files',
+                         'br_diff' = 'Brightness Difference',
+                         'spectra' = 'Spectrum Analysis')
+        if (ex$type == 'kinetic') updateSelectInput(session, 'time_format', selected = 'excel')
+        updateNavbarPage(session, 'main_tabs', selected = target)
+        showNotification(paste('Example data loaded:', ex$label), type = 'message')
+    }
+    observeEvent(input$load_example_kinetic, load_example(input$example_kinetic))
+    observeEvent(input$load_dataset, load_example(input$dataset))
+    
+    output$std_source  <- renderText({ req(data_src$std);  paste('File:', data_src$std$name) })
+    output$smpl_source <- renderText({ req(data_src$smpl); paste('File:', data_src$smpl$name) })
+    output$rfu_source  <- renderText({ req(data_src$rfu);  paste('File:', data_src$rfu$name) })
+    
+    
       ### MAIN PANEL ###
     
     standard_data <- reactive({
-        standard_data_file <- input$st_table_file
-        req(standard_data_file)
-        std_fname <<- standard_data_file$name
-        read_standard_table(standard_data_file$datapath)
+        src <- data_src$std
+        req(src)
+        std_fname <<- src$name
+        read_standard_table(src$path)
     })
     
     output$standard_table <- renderTable({
@@ -608,10 +681,10 @@ server <- function(input, output, session) {
     })
     
     sample_data <- reactive({
-        sample_data_file <- input$sample_table_file
-        req(sample_data_file)
-        smpl_fname <<- sample_data_file$name
-        read_sample_table(sample_data_file$datapath)
+        src <- data_src$smpl
+        req(src)
+        smpl_fname <<- src$name
+        read_sample_table(src$path)
     })
     
     output$sample_table <- renderTable({
@@ -620,10 +693,10 @@ server <- function(input, output, session) {
     
     
     RFU_data <- reactive({
-        RFU_data_file <- input$RFU_table_file
-        req(RFU_data_file)
-        rfu_fname <<- RFU_data_file$name
-        read_RFU_data_table(RFU_data_file$datapath, input$time_format)
+        src <- data_src$rfu
+        req(src)
+        rfu_fname <<- src$name
+        read_RFU_data_table(src$path, input$time_format)
     })
     
     output$RFU_table <- renderTable({
@@ -1093,9 +1166,9 @@ server <- function(input, output, session) {
     )
     
     bright_diff_obj <- reactive({
-        file <- input$br_table_file
-        req(file)
-        calculate_bright_diff(file$datapath)
+        src <- data_src$br
+        req(src)
+        calculate_bright_diff(src$path)
     })    
 
     output$br_diff <- renderText({
@@ -1121,10 +1194,10 @@ server <- function(input, output, session) {
     )
     
     spectrum_obj <- reactive({
-        file <- input$spectrum_table_file
-        req(file)
+        src <- data_src$spectrum
+        req(src)
         input$bandwidth
-        spectrum_analysis(file$datapath,
+        spectrum_analysis(src$path,
                           show_points = input$show_points,
                           log_scale = input$log_scale,
                           add_band = input$add_band,
@@ -1239,16 +1312,13 @@ server <- function(input, output, session) {
     })
     
     
+    # Named vector: download file name = path of the example file
     sample_data_set <- reactive({
-        switch(input$dataset,
-               '7_10_11' = c('Standard table.xlsx' = './Sample Data Sets/PR8 virus + MAbs NPR-07 -10 -11/standard_table.xlsx',
-                             'Sample table.xlsx'   = './Sample Data Sets/PR8 virus + MAbs NPR-07 -10 -11/sample_table.xlsx',
-                             'RFU data.xlsx'       = './Sample Data Sets/PR8 virus + MAbs NPR-07 -10 -11/RFU Data.xlsx'),
-               '5_7_11' = c('Standard table.xlsx' = './Sample Data Sets/PR8 virus + MAbs NPR-05 -07 -11/standard_table.xlsx',
-                            'Sample table.xlsx'   = './Sample Data Sets/PR8 virus + MAbs NPR-05 -07 -11/sample_table.xlsx',
-                            'RFU data.xlsx'       = './Sample Data Sets/PR8 virus + MAbs NPR-05 -07 -11/RFU Data.xlsx'),
-               'spectra' = c('4-MU and MUNANA spectra.xlsx' = './Sample Data Sets/4-MU and MUNANA spectra/4-MU and MUNANA spectra.xlsx'),
-               'br_diff' = c('4-MU vs MUNANA.xlsx' = './Sample Data Sets/4-MU vs MUNANA brightness difference/4-MU vs MUNANA.xlsx'))
+        ex <- example_sets[[input$dataset]]
+        dl_names <- c(std = 'Standard table.xlsx', smpl = 'Sample table.xlsx', rfu = 'RFU data.xlsx')
+        files <- ex$files
+        nms <- ifelse(names(files) %in% names(dl_names), dl_names[names(files)], files)
+        setNames(file.path(ex$dir, files), nms)
     })
     
     output$save_button1 <- downloadHandler(
