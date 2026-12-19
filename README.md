@@ -25,7 +25,7 @@ Developed in 2021–2022 at the University of Gothenburg (Angeletti lab).
 
 ## Quick start
 
-Requires R (≥ 4.1). From the project folder, in R:
+Requires R ≥ 4.5 (tested with 4.5.1). From the project folder, in R:
 
 ```r
 renv::restore()   # once: installs the package versions recorded in renv.lock
