@@ -529,6 +529,11 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
                
                tabPanel('User Manual',
                         
+                        # Some viewers (e.g. the RStudio window) cannot show PDFs inline
+                        p(a('Open the manual in a new tab', href = 'User Manual.pdf', target = '_blank'),
+                          ' | ',
+                          a('Download PDF', href = 'User Manual.pdf', download = 'Kinetic MUNANA App - User Manual.pdf'),
+                          style = 'margin: 10px 0;'),
                         tags$iframe(style = "height:800px; width:100%;scrolling=yes", 
                                     src = 'User Manual.pdf?raw=1', type="application/pdf"),
                         
