@@ -1,6 +1,6 @@
 # Kinetic MUNANA App
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25433708.svg)](https://doi.org/10.5281/zenodo.25433708)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25433707.svg)](https://doi.org/10.5281/zenodo.25433707)
 
 A Shiny app that turns kinetic MUNANA assay readings into Michaelis–Menten parameters (Km and Vmax with 95% confidence intervals) to measure how antibodies affect influenza A virus neuraminidase activity.
 
@@ -49,7 +49,7 @@ Found in [`Sample Data Sets/`](Sample%20Data%20Sets) and on the app's *Sample Da
 
 ## How to cite
 
-If you use this app, please cite the article above. To cite the software itself, use its Zenodo archive, [doi:10.5281/zenodo.25433708](https://doi.org/10.5281/zenodo.25433708); full metadata is in [CITATION.cff](CITATION.cff) (GitHub's *Cite this repository* button).
+If you use this app, please cite the article above. To cite the software itself, use its Zenodo archive: [doi:10.5281/zenodo.25433707](https://doi.org/10.5281/zenodo.25433707) for all versions, or [doi:10.5281/zenodo.25433708](https://doi.org/10.5281/zenodo.25433708) for v1.0.0, the version used in the article; full metadata is in [CITATION.cff](CITATION.cff) (GitHub's *Cite this repository* button).
 
 ## Author
 

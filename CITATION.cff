@@ -15,11 +15,14 @@ authors:
 version: 1.0.0
 date-released: "2026-12-20"
 license: MIT
-doi: 10.5281/zenodo.25433708
+doi: 10.5281/zenodo.25433707
 identifiers:
   - type: doi
+    value: 10.5281/zenodo.25433707
+    description: All versions
+  - type: doi
     value: 10.5281/zenodo.25433708
-    description: Zenodo archive of the software
+    description: Version 1.0.0
 repository-code: https://github.com/ilya-v-smirnov/Kinetic-MUNANA-App
 keywords:
   - influenza
