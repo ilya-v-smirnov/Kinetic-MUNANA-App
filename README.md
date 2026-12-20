@@ -7,6 +7,7 @@ A Shiny app that turns kinetic MUNANA assay readings into Michaelis–Menten par
 Companion software to: Smirnov IV, Besavilla DF, Schön K, Axelsson H, Angeletti D. *Kinetic MUNANA assay reveals functionally relevant antibody epitopes on Influenza A virus neuraminidase.* **npj Viruses** 3, 40 (2025). [doi:10.1038/s44298-025-00123-y](https://doi.org/10.1038/s44298-025-00123-y)
 
 Developed in 2021–2022 at the University of Gothenburg (Angeletti lab).
+In 2026 the repository was tidied and several bugs fixed with AI coding assistance; the analysis methods are unchanged.
 
 ![Loading example data](doc/screenshots/loading_files.png)
 
@@ -49,7 +50,7 @@ Found in [`Sample Data Sets/`](Sample%20Data%20Sets) and on the app's *Sample Da
 
 ## How to cite
 
-If you use this app, please cite the article above. To cite the software itself, use its Zenodo archive: [doi:10.5281/zenodo.25433707](https://doi.org/10.5281/zenodo.25433707) for all versions, or [doi:10.5281/zenodo.25433708](https://doi.org/10.5281/zenodo.25433708) for v1.0.0, the version used in the article; full metadata is in [CITATION.cff](CITATION.cff) (GitHub's *Cite this repository* button).
+If you use this app, please cite the article above. To cite the software itself, use its Zenodo archive: [doi:10.5281/zenodo.25433707](https://doi.org/10.5281/zenodo.25433707) for all versions, or [doi:10.5281/zenodo.25433708](https://doi.org/10.5281/zenodo.25433708) for v1.0.0, a maintenance release of the software used in the article (calculation methods unchanged); full metadata is in [CITATION.cff](CITATION.cff) (GitHub's *Cite this repository* button).
 
 ## Author
 
