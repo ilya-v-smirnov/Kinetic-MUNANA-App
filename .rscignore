@@ -1,0 +1,10 @@
+# Files not needed on shinyapps.io (read by rsconnect::deployApp)
+README.md
+CITATION.cff
+LICENSE
+run.r
+before_first_start.R
+tests
+doc
+visit_stat.csv
+.gitattributes
