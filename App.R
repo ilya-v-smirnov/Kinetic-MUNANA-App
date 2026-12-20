@@ -36,38 +36,22 @@ kinetic_examples <- c('PR8 + NPR-07/10/11' = '7_10_11',
 
 ######## SUPPLEMENTARY FUNCTIONS ########
 
-init_result_table <- function(samples) {
-    len <- length(samples)
-    data.frame(name = samples,
-               Vmax = numeric(len),
-               Vmax_lower = numeric(len),
-               Vmax_upper = numeric(len),
-               Km = numeric(len),
-               Km_lower = numeric(len),
-               Km_upper = numeric(len))
-}
-
-
-edit_result_table <- function(df, name,
-                              Vmax, Vmax_lower, Vmax_upper,
-                              Km, Km_lower, Km_upper) {
-    df$Vmax[df$name == name] <- Vmax
-    df$Vmax_lower[df$name == name] <- Vmax_lower
-    df$Vmax_upper[df$name == name] <- Vmax_upper
-    df$Km[df$name == name] <- Km
-    df$Km_lower[df$name == name] <- Km_lower
-    df$Km_upper[df$name == name] <- Km_upper
-    df
-}
-
-
-get_coef_ci <- function(model, par) {
-    coefs <- coef(model)
-    ci <- confint(model)
-    switch(par,
-           'Vmax' = signif(c(coefs[1], ci[1,1], ci[1,2]), 4),
-           'Km' = signif(c(coefs[2], ci[2,1], ci[2,2]), 4),
-           NULL)
+# A fit and its interval estimates are published together, or not at all.
+fit_sample <- function(data, guess = NULL) {
+    tryCatch({
+        if (is.null(guess)) guess <- guess_vmax_km(data)
+        if (length(guess) != 2 || any(!is.finite(guess))) stop('Invalid starting values.')
+        model <- get_nls(data, vmax = guess[1], km = guess[2])
+        ci <- confint(model)
+        estimates <- coef(model)
+        values <- signif(c(estimates[['Vmax']], ci['Vmax', ],
+                           estimates[['Km']], ci['Km', ]), 4)
+        values <- unname(values)
+        if (length(values) != 6 || any(!is.finite(values))) stop('Invalid confidence interval.')
+        list(model = model, guess = guess, values = values, error = NULL)
+    }, error = function(e) {
+        list(model = NULL, guess = guess, values = rep(NA_real_, 6), error = conditionMessage(e))
+    })
 }
 
 
@@ -563,15 +547,9 @@ ui <- fluidPage(title = 'Kinetic MUNANA App',
 
 server <- function(input, output, session) {
     
-    ###### GLOBAL OBJECTS ######
-    
-    std_fname <- character()
-    smpl_fname <- character()
-    rfu_fname <- character()
-    result_table_df <- NULL
-    nls_models_list <- list()
-    
-    
+    calculated <- reactiveVal(NULL)
+    manual_guesses <- reactiveVal(list())
+
     ###### LOADING FILES TAB ######
     
       ### SIDE BAR PANEL ###
@@ -651,7 +629,6 @@ server <- function(input, output, session) {
     standard_data <- reactive({
         src <- data_src$std
         req(src)
-        std_fname <<- src$name
         read_standard_table(src$path)
     })
     
@@ -662,7 +639,6 @@ server <- function(input, output, session) {
     sample_data <- reactive({
         src <- data_src$smpl
         req(src)
-        smpl_fname <<- src$name
         read_sample_table(src$path)
     })
     
@@ -674,7 +650,6 @@ server <- function(input, output, session) {
     RFU_data <- reactive({
         src <- data_src$rfu
         req(src)
-        rfu_fname <<- src$name
         read_RFU_data_table(src$path, input$time_format)
     })
     
@@ -688,25 +663,44 @@ server <- function(input, output, session) {
        ### SIDE BAR PANEL ###
     
     bright_value <- reactive({
-        if (input$bright_check == FALSE) return()
+        if (!isTRUE(input$bright_check)) return()
         input$bright
     })
     
-    assay_obj <- eventReactive(input$calculate, {
-        result_table_df <<- data.frame()
-        nls_models_list <<- list()
+    configuration <- reactive({
+        list(std = data_src$std, smpl = data_src$smpl, rfu = data_src$rfu,
+             time_format = input$time_format, method = input$calib_method,
+             bright = bright_value())
+    })
+
+    observeEvent(input$calculate, {
+        manual_guesses(list())
+        calculated(list(id = input$calculate, config = configuration()))
+    }, priority = 100)
+
+    active_config <- reactive({
+        run <- req(calculated())
+        validate(need(identical(run$config, configuration()),
+                      'Inputs changed. Click Calculate again on the Standard tab.'))
+        run$config
+    })
+
+    assay_obj <- reactive({
+        config <- active_config()
+        validate(need(is.null(config$bright) || isTRUE(is.finite(config$bright) & config$bright > 0),
+                      'Enter a positive brightness difference.'))
         assay(standard_data = standard_data(),
               sample_data = sample_data(),
               RFU_data = RFU_data(),
-              calibration_method = input$calib_method,
-              bright = bright_value())
+              calibration_method = config$method,
+              bright = config$bright)
     })
-    
-    velo_table <- eventReactive(input$calculate, {
+
+    velo_table <- reactive({
         model_progress_curves(assay_obj())
     })
-    
-    
+
+
        ### MAIN PANEL ###
     
     std_plot <- reactive({
@@ -806,7 +800,7 @@ server <- function(input, output, session) {
       ### SIDE PANEL ###
     
     sample_list <- reactive({
-        sl <- unique(velo_table()$name)
+        sl <- unique(as.character(velo_table()$name))
         if (length(sl) < 2) {
             updateCheckboxGroupInput(session, 'report_comps',
                                      choices = c('Standard plot' = 'std_plot',
@@ -851,11 +845,10 @@ server <- function(input, output, session) {
     
     current_velo_table <- reactive({
         vt <- velo_table()
-        if (dim(vt)[1] > 0) {
-            return(subset(velo_table(), name == input$sample_list_select))
-        }
+        req(input$sample_list_select %in% vt$name)
+        subset(vt, name == input$sample_list_select)
     })
-    
+
     output$save_current_velocity_table <- downloadHandler(
         filename = function() {
             paste0(Sys.Date(), '_', input$sample_list_select, "_velocity data.xlsx")
@@ -881,110 +874,91 @@ server <- function(input, output, session) {
     }, digits = 3)
     
     
-    last_sample_value <- character(0)
-    
-    current_nls_model <- reactive({
-        req(current_velo_table())
-        guess <- guess_vmax_km(current_velo_table())
-        vmax = guess[1]
-        km = guess[2]
-        req(vmax, km)
-        if (length(last_sample_value) == 0 & !is.na(vmax) & !is.na(km)) {
-            updateNumericInput(session, 'Vmax', value = signif(vmax, 4))
-            updateNumericInput(session, 'Km', value = signif(km, 4))
-            last_sample_value <<- input$sample_list_select
-        }
-        if (input$manual_vmax_km) {
-            if (input$sample_list_select != last_sample_value) {
-                updateNumericInput(session, 'Vmax', value = signif(vmax, 4))
-                updateNumericInput(session, 'Km', value = signif(km, 4))
-                last_sample_value <<- input$sample_list_select
-            }
-            vmax = input$Vmax
-            km = input$Km
-        }
-        nls_model <- get_nls(current_velo_table(), vmax = vmax, km = km)
-        if (!is.null(input$sample_list_select)) {
-            nls_models_list[[input$sample_list_select]] <<- nls_model
-        }
-        nls_model
+    auto_fits <- reactive({
+        vt <- velo_table()
+        samples <- sample_list()
+        setNames(lapply(samples, function(id) fit_sample(vt[vt$name == id, ])), samples)
     })
-    
+
+    # Reset the controls on each selection and run, even for identical sample names.
+    observeEvent(list(calculated(), input$sample_list_select), {
+        id <- req(input$sample_list_select)
+        # Invalid uploads must be reported by outputs, not terminate this observer.
+        fit <- tryCatch(auto_fits()[[id]], error = function(e) NULL)
+        req(fit)
+        guess <- manual_guesses()[[id]]
+        if (is.null(guess)) guess <- fit$guess
+        if (length(guess) != 2 || any(!is.finite(guess))) guess <- c(0.15, 35)
+        updateNumericInput(session, 'Vmax', value = signif(guess[1], 4))
+        updateNumericInput(session, 'Km', value = signif(guess[2], 4))
+    })
+
+    observeEvent(list(input$Vmax, input$Km, input$manual_vmax_km), {
+        id <- req(input$sample_list_select)
+        req(calculated(), identical(calculated()$config, configuration()))
+        guesses <- manual_guesses()
+        if (isTRUE(input$manual_vmax_km)) {
+            req(input$Vmax, input$Km)
+            guesses[[id]] <- c(input$Vmax, input$Km)
+        } else {
+            guesses[[id]] <- NULL
+        }
+        manual_guesses(guesses)
+    }, ignoreInit = TRUE)
+
+    fits <- reactive({
+        results <- auto_fits()
+        guesses <- manual_guesses()
+        vt <- velo_table()
+        for (id in intersect(names(guesses), names(results))) {
+            results[[id]] <- fit_sample(vt[vt$name == id, ], guesses[[id]])
+        }
+        results
+    })
+
+    current_fit <- reactive({
+        req(input$sample_list_select %in% names(fits()))
+        fit <- fits()[[input$sample_list_select]]
+        validate(need(is.null(fit$error), paste('Fit failed:', fit$error)))
+        fit
+    })
+
     output$mm_plot <- renderPlot({
         req(current_velo_table())
-        model <- if (input$add_mm_line) current_nls_model() else NULL
+        model <- if (input$add_mm_line) current_fit()$model else NULL
         show_mm_plot(current_velo_table(), model = model)
     })
-    
+
     output$nls_model_text <- renderUI({
-        text <- capture.output(current_nls_model())
-        HTML(paste('<b>', text, '</b>', collapse = '<br/>'))
+        text <- capture.output(current_fit()$model)
+        HTML(paste('<b>', htmltools::htmlEscape(text), '</b>', collapse = '<br/>'))
     })
-    
-    Vmax <- reactive({
-        if (is.null(current_nls_model())) return(c(0, 0, 0))
-        get_coef_ci(current_nls_model(), 'Vmax')
-    })
-    
+
     output$Vmax_out <- renderText({
-        val <- Vmax()
-        if (all(val == 0)) return('')
+        val <- current_fit()$values
         paste0('Vmax = ', val[1], ' (', val[2], '-', val[3], ')')
     })
-    
-    Km <- reactive({
-        if (is.null(current_nls_model())) return(c(0, 0, 0))
-        get_coef_ci(current_nls_model(), 'Km')
-    })
-    
+
     output$Km_out <- renderText({
-        val <- Km()
-        if (all(val == 0)) return('')
-        paste0('Km = ', val[1], ' (', val[2], '-', val[3], ')')
+        val <- current_fit()$values
+        paste0('Km = ', val[4], ' (', val[5], '-', val[6], ')')
     })
-    
-    
+
     result_table <- reactive({
-        # auto calculation of result table
-        req(velo_table())
-        req(Km())
-        req(Vmax())
-        if (dim(result_table_df)[1] == 0) {
-            s_list <- sample_list()
-            len <- length(s_list)
-            result_table_df <<- init_result_table(s_list)
-            for (smpl in s_list) {
-                v_data <- subset(velo_table(), name == smpl)
-                guess <- guess_vmax_km(v_data)
-                nls <- get_nls(v_data,
-                               vmax = guess[1],
-                               km = guess[2])
-                nls_models_list[[smpl]] <<- nls
-                Vmax_coef <- get_coef_ci(nls, 'Vmax')
-                Km_coef <- get_coef_ci(nls, 'Km')
-                result_table_df <<- edit_result_table(result_table_df,
-                                                      name = smpl,
-                                                      Vmax = Vmax_coef[1],
-                                                      Vmax_lower = Vmax_coef[2],
-                                                      Vmax_upper = Vmax_coef[3],
-                                                      Km = Km_coef[1],
-                                                      Km_lower = Km_coef[2],
-                                                      Km_upper = Km_coef[3])
-            }
-        # manual correction of results
-        } else {
-            smpl <- input$sample_list_select
-            result_table_df <<- edit_result_table(result_table_df,
-                                                  name = smpl,
-                                                  Vmax = Vmax()[1],
-                                                  Vmax_lower = Vmax()[2],
-                                                  Vmax_upper = Vmax()[3],
-                                                  Km = Km()[1],
-                                                  Km_lower = Km()[2],
-                                                  Km_upper = Km()[3])
-            
-        }
-        result_table_df
+        results <- fits()
+        values <- t(vapply(results, function(fit) fit$values, numeric(6)))
+        colnames(values) <- c('Vmax', 'Vmax_lower', 'Vmax_upper', 'Km', 'Km_lower', 'Km_upper')
+        df <- data.frame(name = names(results), values, row.names = NULL)
+        failed <- vapply(results, function(fit) !is.null(fit$error), logical(1))
+        if (any(failed)) df$status <- ifelse(failed, 'Fit failed', 'OK')
+        df
+    })
+
+    complete_results <- reactive({
+        df <- result_table()
+        failed <- df$name[!complete.cases(df)]
+        validate(need(!length(failed), paste('Fit failed for', paste(failed, collapse = ', '))))
+        df
     })
 
     output$result_table <- renderTable({
@@ -996,7 +970,7 @@ server <- function(input, output, session) {
             paste0(Sys.Date(), "_mm data.xlsx")
         },
         content = function(file) {
-            df <- result_table()
+            df <- complete_results()
             save_table(df, file, open_file = FALSE)
         }
     )
@@ -1018,23 +992,23 @@ server <- function(input, output, session) {
         # wait until the sample check list matches the current data
         sc <- input$samples_check
         req(is.null(sc) || all(sc %in% velo_table()$name))
-        show_mm_plots_layout(velo_table(), nls_models_list, input$samples_check)
+        show_mm_plots_layout(velo_table(), lapply(fits(), function(fit) fit$model), sc)
     })
     
+    outputOptions(output, 'sample_check_list', suspendWhenHidden = FALSE)
+
     output$mm_plots_layout <- renderPlot({
         mm_plots_layout()
     })
     
     sub_result_table <- reactive({
-        req(velo_table())
-        if (is.null(input$samples_check)) {
-            sub_df <- subset(result_table(), Km != 0)
-        } else {
-            sub_df <- subset(result_table(), name %in% input$samples_check)
-        }
-        sub_df
+        df <- result_table()
+        df <- df[complete.cases(df), ]
+        if (!is.null(input$samples_check)) df <- df[df$name %in% input$samples_check, ]
+        req(nrow(df) > 0)
+        df
     })
-    
+
     output$result_table_selected <- renderTable({
         subset(sub_result_table(), select = c(name, Vmax, Km))
     })
@@ -1060,20 +1034,18 @@ server <- function(input, output, session) {
     
       ### MAIN PANEL ###
     
+    outputOptions(output, 'ref_sample_select', suspendWhenHidden = FALSE)
+
     get_stat <- reactive({
         vd <- velo_table()
-        rt <- result_table()
-        # wait until the reference sample list matches the current data
-        req(input$ref_sample %in% vd$name)
-        if (dim(vd)[1] > 0 & dim(rt)[2] & !is.null(input$ref_sample)) {
-            stat <- compare_vmax_km(velo_data = velo_table(),
-                                    vmax_km_data = result_table(),
-                                    ref_sample = input$ref_sample,
-                                    p.adjust_method = input$p_adjust)
-        } else return(NULL)
-        stat
+        rt <- complete_results()
+        ref <- input$ref_sample
+        if (is.null(ref)) ref <- rt$name[1]
+        req(nrow(rt) > 1, ref %in% rt$name)
+        compare_vmax_km(velo_data = vd, vmax_km_data = rt,
+                        ref_sample = ref, p.adjust_method = input$p_adjust)
     })
-    
+
     output$vmax_stat <- renderTable({
         get_stat()[[1]]
     }, digits = 4)
@@ -1112,15 +1084,19 @@ server <- function(input, output, session) {
             paste0(Sys.Date(), '_report.docx')
         },
         content = function(file) {
+            config <- active_config()
+            results <- complete_results()
+            components <- input$report_comps
+            if (nrow(results) < 2) components <- setdiff(components, c('stat', 'km_vmax_plot'))
             save_report(file,
                         date = as.character(input$date),
                         title = input$report_title,
-                        std_fname = std_fname,
-                        smpl_fname = smpl_fname,
-                        rfu_fname = rfu_fname,
-                        calib_method = input$calib_method,
-                        bright_check = input$bright_check,
-                        bright_diff = input$bright,
+                        std_fname = config$std$name,
+                        smpl_fname = config$smpl$name,
+                        rfu_fname = config$rfu$name,
+                        calib_method = config$method,
+                        bright_check = !is.null(config$bright),
+                        bright_diff = config$bright,
                         standard_plot = std_plot(),
                         slope_plot = slope_plot(),
                         int_plot = int_plot(),
@@ -1128,12 +1104,12 @@ server <- function(input, output, session) {
                         progress_curves = progress_curves_plots(),
                         velo_data_table = velo_table(),
                         mm_plots = mm_plots_layout(),
-                        result_table = result_table(),
+                        result_table = results,
                         km_vmax_plot = km_vmax_plot(),
                         vmax_stat_table = get_stat()[[1]],
                         km_stat_table = get_stat()[[2]],
                         padjust = input$p_adjust,
-                        items_to_include = input$report_comps)
+                        items_to_include = components)
         }
     )
     

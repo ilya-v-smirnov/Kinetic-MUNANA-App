@@ -63,7 +63,7 @@ calculate_bright_diff <- function(path) {
         geom_abline(data = coef_df, aes(intercept = intercepts,
                                         slope = slopes,
                                         color = type),
-                    size = 1) +
+                    linewidth = 1) +
         scale_x_log10() +
         scale_y_log10() +
         scale_color_discrete(name = '', labels = c('Substrate', 'Product')) +
@@ -172,8 +172,8 @@ spectrum_analysis <- function(path,
     
     # Add a summary line using the geometric mean, and mark the max_br with a red vertical line
     fig <- fig +
-        stat_summary(fun = 'geo_mean', geom = 'line', aes(color = type), size = 1) +
-        geom_vline(xintercept = max_br, size = 1, color = 'red') +
+        stat_summary(fun = 'geo_mean', geom = 'line', aes(color = type), linewidth = 1) +
+        geom_vline(xintercept = max_br, linewidth = 1, color = 'red') +
         scale_color_discrete(name = '', labels = c('Substrate', 'Product')) +
         plot_theme 
     

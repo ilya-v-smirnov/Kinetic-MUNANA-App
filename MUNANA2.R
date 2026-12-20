@@ -88,6 +88,9 @@ read_RFU_data_table <- function(path, time_format = 'excel') {
     df <- read_table(path)
     if (! 'Time' %in% names(df)) stop('Time column missing!')
     
+    if (!is.numeric(df$Time) || any(!is.finite(df$Time)))
+        stop('Time must contain only finite numbers.')
+
     # Identify well columns that contain data (non-NA values).
     wells_used <- character(0)
     for (w in wells) {
@@ -107,28 +110,8 @@ read_RFU_data_table <- function(path, time_format = 'excel') {
     # Convert time values to minutes.
     molten_df$Time <- time_to_min(molten_df$Time, time_format)
     
-    # Convert RFU values to numeric, reporting any non-numeric entries.
-    nrows <- nrow(molten_df)
-    RFU <- numeric(nrows)
-    for (i in 1:nrows) {
-        val <- molten_df$RFU[i]
-        new_val <- tryCatch(as.numeric(val),
-                            warning = function(w) {
-                                time <- as.POSIXct(molten_df$Time[i]*60,
-                                                   origin = '2021-01-01 0:00:00',
-                                                   tz = 'UTC')
-                                time_str <- strftime(time,
-                                                     format = '%H:%M:%S',
-                                                     tz = 'UTC')
-                                mess <- paste('Non-numeric value in well',
-                                              molten_df$well[i], 'at',
-                                              time_str, '\n')
-                                cat(mess)
-                                return(NA)
-                            })
-        RFU[i] <- new_val
-    }
-    molten_df$RFU <- RFU
+    if (!is.numeric(molten_df$RFU))
+        molten_df$RFU <- suppressWarnings(as.numeric(as.character(molten_df$RFU)))
     molten_df[order(molten_df$well, molten_df$Time), c('well', 'Time', 'RFU')]
 }
 
@@ -169,8 +152,8 @@ read_standard_table <- function(path) {
     }
     # Validate concentration column.
     if (! is.numeric(df$conc)) stop('Conc column contains non-numeric values')
+    if (any(!is.finite(df$conc))) stop('Missing or invalid conc value.')
     if (all(df$conc == 0)) stop('Conc column is empty!')
-    if (all(is.na(df$conc))) stop('Conc column is empty!')
     df[, col_names_ref]
 }
 
@@ -193,6 +176,11 @@ read_sample_table <- function(path) {
     # Load table.
     df <- read_table(path)
     
+    missing <- setdiff(col_names_ref, names(df))
+    if (length(missing)) stop('Missing columns: ', paste(missing, collapse = ', '))
+    if (anyNA(df$name) || any(!nzchar(trimws(df$name))))
+        stop('Sample names cannot be empty.')
+
     # Validate well names.
     well_names <- unique(df$well)
     for (wn in well_names) {
@@ -200,8 +188,8 @@ read_sample_table <- function(path) {
     }
     # Validate substrate concentration column.
     if (! is.numeric(df$substrate_conc)) stop('substrate_conc column contains non-numeric values')
+    if (any(!is.finite(df$substrate_conc))) stop('Missing or invalid substrate_conc value.')
     if (all(df$substrate_conc == 0)) stop('substrate_conc column is empty!')
-    if (all(is.na(df$substrate_conc))) stop('substrate_conc column is empty!')
     
     # Ensure sample names are factors with levels in order of appearance.
     df$name <- factor(df$name, levels = unique(df$name))
@@ -476,6 +464,10 @@ assay <- function(standard_data,
                   RFU_data,
                   calibration_method = 'log-linear',
                   bright = NULL) {
+    required <- unique(c(standard_data$well, sample_data$well))
+    invalid <- union(setdiff(required, RFU_data$well),
+                     intersect(required, RFU_data$well[!is.finite(RFU_data$RFU)]))
+    if (length(invalid)) stop('Missing or invalid RFU data in wells: ', paste(invalid, collapse = ', '))
     NC_data <- get_NC_data(std_data = standard_data,
                            RFU_data = RFU_data)
     calibration <- get_calibration(std_data = standard_data,
@@ -587,17 +579,10 @@ get_nls <- function(velocity_data, vmax, km) {
 compare_vmax_km <- function(velo_data, vmax_km_data,
                             ref_sample, p.adjust_method = 'bonferroni') {
     
-    nls_formula <- function(ref_sample) {
-        as.formula(
-            paste0("b ~ (Vmax0 + Vmax1 * (name != '",
-                   ref_sample,
-                   "')) * substrate_conc / ((Km0 + Km1 * (name != '",
-                   ref_sample,
-                   "')) + substrate_conc)"))
-    }
-    
     get_comp_nls <- function(velo_data, ref_sample, Vmax0, Vmax1, Km0, Km1) {
-        nls(nls_formula(ref_sample),
+        velo_data$is_test <- velo_data$name != ref_sample
+        nls(b ~ (Vmax0 + Vmax1 * is_test) * substrate_conc /
+                ((Km0 + Km1 * is_test) + substrate_conc),
             data = velo_data,
             start = c(Vmax0 = Vmax0, Vmax1 = Vmax1, Km0 = Km0, Km1 = Km1))
     }
@@ -810,6 +795,7 @@ show_progress_curves <- function(assay,
                                  mode = 'all',
                                  show_velocities = FALSE,
                                  curve_models = NULL) {
+    if (!nrow(assay$progress_curves)) return(list())
     substr_conc_levels <- sort(unique(assay$progress_curves$substrate_conc), decreasing = TRUE)
     samples <- levels(assay$progress_curves$name)
     plots <- list()
@@ -825,7 +811,7 @@ show_progress_curves <- function(assay,
         }
     } else if (mode == 'by sample & conc') {
         vars <- expand.grid(samples, substr_conc_levels)
-        for (i in 1:nrow(vars)) {
+        for (i in seq_len(nrow(vars))) {
             df <- subset(assay$progress_curves, name == vars[i, 1] & substrate_conc == vars[i, 2])
             if (nrow(df) > 0) {
                 plot <- ggplot(df, aes(Time, conc, group = well)) +
@@ -836,7 +822,7 @@ show_progress_curves <- function(assay,
     } else {
         stop(paste('Wrong value of mode:', mode))
     }
-    for (i in 1:length(plots)) {
+    for (i in seq_along(plots)) {
         if (mode != 'by sample & conc') {
             plots[[i]] <- plots[[i]] +
                 geom_line(aes(color = factor(substrate_conc, levels = substr_conc_levels)))
@@ -1001,7 +987,7 @@ show_km_vmax <- function(data, show_error_bars = TRUE) {
         h <- (x_range[2] - x_range[1]) / 25
         w <- (y_range[2] - y_range[1]) / 25
         plot <- plot +
-            geom_errorbarh(aes(xmin = Km_lower, xmax = Km_upper), height = h) +
+            geom_errorbar(aes(xmin = Km_lower, xmax = Km_upper), orientation = 'y', width = h) +
             geom_errorbar(aes(ymin = Vmax_lower, ymax = Vmax_upper), width = w) 
     }
     plot
