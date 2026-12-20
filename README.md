@@ -28,7 +28,7 @@ In 2026 the repository was tidied and several bugs fixed with AI coding assistan
 
 ## Quick start
 
-Requires R ≥ 4.5 (tested with 4.5.1). From the project folder, in R:
+Requires R ≥ 4.5 (tested with 4.6.1). From the project folder, in R:
 
 ```r
 renv::restore()   # once: installs the package versions recorded in renv.lock
